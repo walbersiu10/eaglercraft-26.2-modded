@@ -143,6 +143,19 @@ jobs:
           unzip -o -q teavm-classlib.jar $CL
           java -cp "$DEPS:." PatchTeaVM $CL
           jar uf ../../workspace/wasm-toolchain/teavm-eagler-patch/classlib-override.jar $CL
+          # eagler-modloader: the browser's Fiber (coroutine) runtime. loader/tools/fiber/Fiber.java
+          # fixes a TeaVM 0.13.1 bug where the exception of one failed async call stayed on the
+          # fiber and was thrown again by every later resume (frozen game), and makes a fiber
+          # whose runner threw (browser stack overflow / wasm trap) drop its saved coroutine
+          # state instead of poisoning the current-fiber slot. Rebuilt into the override jar.
+          FIBER_JAR="$(ls ../../workspace/wasm-toolchain/teavm-eagler-patch/fiber-override.jar | head -1)"
+          TEAVM_CORE="$(ls ../../workspace/wasm-toolchain/teavm-eagler-patch/teavm-core-*.jar | head -1)"
+          curl -fsSL --retry 5 -o teavm-interop.jar https://repo1.maven.org/maven2/org/teavm/teavm-interop/0.13.1/teavm-interop-0.13.1.jar
+          rm -rf fiber-classes && mkdir -p fiber-classes
+          javac --release 11 -nowarn -cp "$TEAVM_CORE:teavm-interop.jar" -d fiber-classes ../../loader/tools/fiber/Fiber.java
+          (cd fiber-classes && jar uf "$FIBER_JAR" $(find . -name '*.class' | sed 's#^\./##'))
+          javap -p -cp "$FIBER_JAR" org.teavm.runtime.Fiber | grep -q "boolean dead" || { echo "Fiber patch did not land in $FIBER_JAR" >&2; exit 1; }
+          echo "Fiber runtime patched in $FIBER_JAR"
 
       - name: Build the standalone HTML
         working-directory: workspace

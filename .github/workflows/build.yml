@@ -157,6 +157,9 @@ jobs:
           javap -p -cp "$FIBER_JAR" org.teavm.runtime.Fiber | grep -q "boolean dead" || { echo "Fiber patch did not land in $FIBER_JAR" >&2; exit 1; }
           echo "Fiber runtime patched in $FIBER_JAR"
 
+      - name: Patch the page shell (fiber reset export, keep the first error in the crash journal)
+        run: python3 loader/tools/patch-shell.py workspace
+
       - name: Build the standalone HTML
         working-directory: workspace
         env:

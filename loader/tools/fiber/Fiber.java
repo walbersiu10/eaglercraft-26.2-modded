@@ -50,6 +50,9 @@ public class Fiber {
     // its saved coroutine state is dropped and it is never resumed or reported as the current fiber.
     private boolean inRunner;
     private boolean dead;
+    // The fiber that was current when this fiber started; used to put `current` back from the
+    // page script when a JavaScript error got out of this fiber (see resetAfterFailedRun).
+    private Fiber former;
 
     private static Fiber current;
     // EAGLER wasm-gc fix (BLOCKER #15): placeholder fiber returned by current() when no real fiber is
@@ -465,6 +468,7 @@ public class Fiber {
 
     private void start() {
         Fiber former = current;
+        this.former = former;
         current = this;
         boolean escaped = true;
         try {
@@ -489,6 +493,7 @@ public class Fiber {
             // later async prologue (EventQueue.run, timers) popped from its half-used stack, threw
             // AIOOBE in a loop and finally trapped on an invalid state -> frozen game.
             current = former;
+            this.former = null;
             if (escaped) {
                 dead = true;
                 isPendingResume = false;
@@ -498,6 +503,37 @@ public class Fiber {
             } else if (!isSuspending() && !daemon && --userThreadCount == 0) {
                 EventQueue.stop();
             }
+        }
+    }
+
+    // eagler-modloader: a JavaScript error thrown out of a JS function that wasm code called (for
+    // example TeaVM's unwrapJavaObject on a null JS wrapper, or a JS stack overflow) cannot be
+    // caught by wasm exception handling, so it unwinds the wasm frames without running start()'s
+    // finally: `current` still points at the fiber, inRunner stays true and state stays
+    // STATE_RESUMING. Every later click, key and network message then enters the async prologues
+    // through this dead fiber, throws again and fills the log, and finally a bad stack value traps
+    // the game. The page calls this exported method (MainClass.eaglerFiberReset) from its window
+    // error listener, when the JavaScript stack has fully unwound, to mark such fibers dead and
+    // clear `current` (walking the former chain for nested starts).
+    public static void resetAfterFailedRun() {
+        Fiber c = current;
+        if (c == null) {
+            return;
+        }
+        current = null;
+        while (c != null) {
+            Fiber previous = c.former;
+            c.former = null;
+            if (c.inRunner) {
+                c.inRunner = false;
+                c.dead = true;
+                c.isPendingResume = false;
+                c.exception = null;
+                c.result = null;
+                c.state = STATE_RUNNING;
+                c.repairStaleStack();
+            }
+            c = previous;
         }
     }
 

@@ -21,3 +21,8 @@ malte0811.ferritecore.impl.BlockStateCacheImpl#deduplicateCachePost
 # Mod Menu: update checks need virtual threads and the internet; Quilt Loader isn't present
 com.terraformersmc.modmenu.util.UpdateCheckerUtil#checkForUpdates0
 com.terraformersmc.modmenu.util.mod.quilt.QuiltMod#*
+
+# Pepe Client: the desktop injector loads a native library to reload game classes; the browser
+# has no native library (the mod loader applies the hooks at build time instead)
+dev.zprestige.prestige.inject.Bootstrap#*
+dev.zprestige.prestige.inject.NativeBridge#*

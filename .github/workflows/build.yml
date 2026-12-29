@@ -148,7 +148,7 @@ jobs:
           # fiber and was thrown again by every later resume (frozen game), and makes a fiber
           # whose runner threw (browser stack overflow / wasm trap) drop its saved coroutine
           # state instead of poisoning the current-fiber slot. Rebuilt into the override jar.
-          FIBER_JAR="$(ls ../../workspace/wasm-toolchain/teavm-eagler-patch/fiber-override.jar | head -1)"
+          FIBER_JAR="$PWD/$(ls ../../workspace/wasm-toolchain/teavm-eagler-patch/fiber-override.jar | head -1)"
           TEAVM_CORE="$(ls ../../workspace/wasm-toolchain/teavm-eagler-patch/teavm-core-*.jar | head -1)"
           curl -fsSL --retry 5 -o teavm-interop.jar https://repo1.maven.org/maven2/org/teavm/teavm-interop/0.13.1/teavm-interop-0.13.1.jar
           rm -rf fiber-classes && mkdir -p fiber-classes

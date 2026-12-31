@@ -149,6 +149,24 @@ def main():
                });"""
     patch(sfl, old, new, "datapack function results")
 
+    # Leaving an options screen calls Options.save(), which wrote options.txt through the browser's
+    # async filesystem (temp file, exists checks, rename). That long chain of suspends crashed the
+    # game with an illegal cast, and sometimes froze the page for a long time. Save only the
+    # compressed localStorage copy ("g") instead: Options.load() reads that copy first, so the
+    # settings still persist across reloads.
+    opts = os.path.join(ws, "game/src/main/java/net/minecraft/client/Options.java")
+    old = """      if (!writeOptionsFile(this.optionsFile, optionsText)) {
+         LOGGER.error("Failed to save options.txt; retaining the previous file");
+      }
+
+      // The gzip stream was closed successfully before this update, so the
+      // profile/localStorage copy cannot contain a partial document.
+      net.lax1dude.eaglercraft.v1_8.EagRuntime.setStorage("g", compressedOptions);"""
+    new = """      // eagler-modloader: no options.txt write through the async browser filesystem here;
+      // it crashed leaving options screens. load() reads the "g" copy written below first.
+      net.lax1dude.eaglercraft.v1_8.EagRuntime.setStorage("g", compressedOptions);"""
+    patch(opts, old, new, "options save")
+
     linker = os.path.join(ws, "wasm-toolchain/StandaloneTeaVMLinker.java")
     old = """        if (!result.getProblems().getSevereProblems().isEmpty()) {
             throw new IllegalStateException("TeaVM reported severe problems");
